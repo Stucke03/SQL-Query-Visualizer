@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Query Visualizer — Step-by-Step JOIN, GROUP BY &amp; B-Tree Index Playground</title>
+  <meta
+    name="description"
+    content="Interactive SQL execution playground showing how INNER, LEFT, RIGHT, and FULL OUTER JOINs, GROUP BY aggregations, WHERE/HAVING filters, and B+Tree indexes combine and prune sample tables step by step."
+  />
+  <meta property="og:title" content="SQL Query Visualizer — Interactive Relational Playground" />
+  <meta
+    property="og:description"
+    content="Step through SQL execution in real pipeline order: inspect B+Tree index seeks, animated JOIN wires, NULL-padding, and GROUP BY buckets."
+  />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">SQL</div>
+        <div class="brand-titles">
+          <h1>SQL Query Visualizer</h1>
+          <p class="brand-subtitle">Step-by-step JOIN, GROUP BY, and B+Tree index execution playground</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group-inline">
+          <label class="control-label" for="dataset-select">Schema</label>
+          <select id="dataset-select" class="select-control" aria-label="Select relational dataset">
+            <!-- Populated by app.js -->
+          </select>
+        </div>
+
+        <button id="reset-data-btn" class="btn" type="button" title="Reset sample rows and default indexes">
+          Reset Data
+        </button>
+
+        <a
+          id="github-repo-link"
+          class="btn"
+          href="https://github.com/Stucke03/SQL-Query-Visualizer"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub &nearr;
+        </a>
+
+        <button
+          id="theme-toggle-btn"
+          class="btn btn-icon"
+          type="button"
+          aria-label="Toggle dark mode"
+          aria-pressed="false"
+          title="Toggle light/dark theme"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <!-- Left Control Column: SQL Editor, Schema & Live Index Toggles, Physical Plan -->
+    <aside class="control-column" aria-label="Query editor and schema controls">
+      <!-- 1. Guided Presets & SQL Editor -->
+      <section class="panel" aria-labelledby="query-panel-heading">
+        <div class="panel-header">
+          <h2 id="query-panel-heading" class="panel-title">Query &amp; Guided Lessons</h2>
+          <button id="run-query-btn" class="btn btn-primary" type="button">
+            Visualize Query
+          </button>
+        </div>
+
+        <div class="panel-body">
+          <div class="preset-row">
+            <label class="sr-only" for="preset-select">Guided query preset</label>
+            <select id="preset-select" class="select-control">
+              <!-- Populated by app.js -->
+            </select>
+            <p id="preset-description" class="preset-description"></p>
+          </div>
+
+          <div class="sql-editor-frame">
+            <div class="sql-editor-statusbar">
+              <span id="active-clause-indicator" class="active-clause-chip">Active clause: FROM</span>
+              <span class="kbd-hint">Ctrl+Enter</span>
+            </div>
+            <label class="sr-only" for="sql-input">SQL query editor</label>
+            <textarea
+              id="sql-input"
+              class="sql-textarea"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+            ></textarea>
+          </div>
+
+          <div id="join-quick-bar" class="join-quick-bar" hidden>
+            <span class="sub-caption">Compare JOIN Semantics (1-click rewrite):</span>
+            <div class="join-pills" role="group" aria-label="Switch JOIN type">
+              <button id="join-pill-inner" class="pill-btn" type="button" data-join-kw="INNER JOIN">INNER</button>
+              <button id="join-pill-left" class="pill-btn" type="button" data-join-kw="LEFT JOIN">LEFT</button>
+              <button id="join-pill-right" class="pill-btn" type="button" data-join-kw="RIGHT JOIN">RIGHT</button>
+              <button id="join-pill-full" class="pill-btn" type="button" data-join-kw="FULL OUTER JOIN">FULL OUTER</button>
+            </div>
+          </div>
+
+          <div id="sql-error-banner" class="error-banner" role="alert" hidden></div>
+        </div>
+      </section>
+
+      <!-- 2. Schema Inspector & Live B+Tree Index Toggles -->
+      <section class="panel" aria-labelledby="schema-panel-heading">
+        <div class="panel-header">
+          <h2 id="schema-panel-heading" class="panel-title">Tables &amp; B+Tree Indexes</h2>
+          <span class="sub-caption">Click index pills to re-plan live</span>
+        </div>
+
+        <div id="schema-tabs" class="schema-tabs" role="tablist" aria-label="Dataset tables">
+          <!-- Populated by app.js -->
+        </div>
+
+        <div class="panel-body">
+          <div class="index-toggles-header">
+            <span class="sub-caption">Columns &amp; Active Indexes</span>
+          </div>
+          <div id="column-index-list" class="column-index-list">
+            <!-- Column & index toggles rendered by app.js -->
+          </div>
+
+          <div class="index-toggles-header">
+            <span id="sample-rows-caption" class="sub-caption">Sample Rows</span>
+          </div>
+          <div id="schema-table-preview" class="mini-table-scroll">
+            <!-- Sample rows table rendered by app.js -->
+          </div>
+
+          <form id="add-row-form" class="add-row-form" aria-label="Insert custom sample row">
+            <!-- Dynamic inputs per table column + "+ Row" button -->
+          </form>
+        </div>
+      </section>
+
+      <!-- 3. Physical Query Plan & Index Cost Comparison -->
+      <section class="panel" aria-labelledby="plan-panel-heading">
+        <div class="panel-header">
+          <h2 id="plan-panel-heading" class="panel-title">Execution Plan &amp; Read Cost</h2>
+        </div>
+        <div class="panel-body">
+          <div class="cost-comparison">
+            <div class="cost-header">
+              <strong>Operations Count</strong>
+              <span id="plan-savings-badge" class="savings-badge"></span>
+            </div>
+            <div class="cost-bars">
+              <div class="cost-bar-row">
+                <span class="cost-bar-label">Current Plan</span>
+                <div class="cost-bar-track">
+                  <div id="cost-bar-actual" class="cost-bar-fill" style="width: 50%"></div>
+                </div>
+                <span id="cost-val-actual" class="cost-bar-val">0</span>
+              </div>
+              <div class="cost-bar-row">
+                <span class="cost-bar-label">No-Index Scan</span>
+                <div class="cost-bar-track">
+                  <div id="cost-bar-baseline" class="cost-bar-fill is-baseline" style="width: 100%"></div>
+                </div>
+                <span id="cost-val-baseline" class="cost-bar-val">0</span>
+              </div>
+            </div>
+          </div>
+
+          <ol id="plan-ops-list" class="plan-ops-list">
+            <!-- Plan nodes rendered by app.js -->
+          </ol>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Stage Column: Execution Pipeline Stepper, Visual Canvas, Working Relation -->
+    <section class="stage-column" aria-label="Step-by-step execution visualizer">
+      <div class="panel">
+        <!-- Pipeline Execution Order Rail -->
+        <div id="pipeline-rail" class="pipeline-rail" role="navigation" aria-label="SQL logical execution stages">
+          <!-- Stage pills rendered by app.js -->
+        </div>
+
+        <!-- Transport Controls -->
+        <div class="transport-bar">
+          <div class="transport-buttons">
+            <button id="step-first-btn" class="btn btn-icon" type="button" aria-label="Jump to first step" title="First step">
+              &#x23EE;
+            </button>
+            <button id="step-prev-btn" class="btn btn-icon" type="button" aria-label="Previous step" title="Step back (Left Arrow)">
+              &larr;
+            </button>
+            <button id="play-pause-btn" class="btn btn-primary" type="button" aria-label="Play step-by-step animation" title="Play / Pause (Space)">
+              Play
+            </button>
+            <button id="step-next-btn" class="btn btn-icon" type="button" aria-label="Next step" title="Step forward (Right Arrow)">
+              &rarr;
+            </button>
+            <button id="step-last-btn" class="btn btn-icon" type="button" aria-label="Jump to final result" title="Jump to final step">
+              &#x23ED;
+            </button>
+          </div>
+
+          <div class="scrubber-wrap">
+            <label class="sr-only" for="step-scrubber">Execution step timeline</label>
+            <input id="step-scrubber" class="step-scrubber" type="range" min="0" max="0" value="0" />
+            <span id="step-counter" class="step-counter">Step 1 / 1</span>
+          </div>
+
+          <div class="transport-options">
+            <div class="segmented-toggle" role="group" aria-label="Step granularity">
+              <button id="mode-micro-btn" class="seg-btn is-active" type="button">Micro-Steps</button>
+              <button id="mode-stage-btn" class="seg-btn" type="button">Stages</button>
+            </div>
+
+            <label class="sr-only" for="speed-select">Playback speed</label>
+            <select id="speed-select" class="select-control" title="Playback speed">
+              <option value="1600">0.5&times;</option>
+              <option value="950" selected>1&times;</option>
+              <option value="480">2&times;</option>
+              <option value="220">4&times;</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Active Step Narrative & Live Metrics -->
+        <div class="step-narrative" aria-live="polite">
+          <div class="narrative-main">
+            <h2 id="narrative-title" class="narrative-title">Loading execution trace…</h2>
+            <p id="narrative-detail" class="narrative-detail"></p>
+          </div>
+
+          <div class="live-metrics">
+            <div class="metric-chip" title="Heap table row reads performed up to this step">
+              <span class="metric-chip-label">Row Reads</span>
+              <span id="metric-reads" class="metric-chip-val">0</span>
+            </div>
+            <div class="metric-chip" title="B+Tree page hops performed up to this step">
+              <span class="metric-chip-label">B-Tree Hops</span>
+              <span id="metric-hops" class="metric-chip-val">0</span>
+            </div>
+            <div class="metric-chip" title="Predicate &amp; join key comparisons up to this step">
+              <span class="metric-chip-label">Checks</span>
+              <span id="metric-checks" class="metric-chip-val">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Interactive Relational Stage -->
+        <div id="visual-canvas" class="visual-canvas">
+          <!-- Rendered by visualizer.js -->
+        </div>
+      </div>
+
+      <!-- Intermediate / Final Output Relation Table -->
+      <section class="panel" aria-labelledby="working-table-heading">
+        <div class="panel-header">
+          <h2 id="working-table-heading" class="panel-title">
+            <span id="working-table-label">Pipeline Relation</span>
+            <span id="working-table-tag" class="status-tag is-intermediate">Intermediate</span>
+          </h2>
+          <div class="control-group-inline">
+            <span id="working-row-count" class="sub-caption">0 rows</span>
+            <button id="copy-csv-btn" class="btn" type="button">Copy CSV</button>
+          </div>
+        </div>
+        <div id="working-table-container" class="working-table-scroll">
+          <!-- Rendered by app.js -->
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>SQL executes logically as <strong>FROM &rarr; JOIN &rarr; WHERE &rarr; GROUP BY &rarr; HAVING &rarr; SELECT &rarr; ORDER BY &rarr; LIMIT</strong>.</span>
+    <span>Keyboard: <strong>Space</strong> Play/Pause &middot; <strong>&larr;/&rarr;</strong> Step &middot; <strong>Ctrl+Enter</strong> Run SQL</span>
+  </footer>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
